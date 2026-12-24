@@ -187,3 +187,40 @@ func TestUpdateDuplicateLibIDNotMergedByLibID(t *testing.T) {
 		t.Errorf("stats = %+v", stats)
 	}
 }
+
+func TestManualHideAcrossUpdates(t *testing.T) {
+	ctx := context.Background()
+	st, ids := updateFixture(t)
+	for _, k := range []string{"2", "3"} {
+		if err := st.SetBookDeleted(ctx, ids[k], true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	books := newerCatalog()
+	books[1].Deleted = true
+	runUpdate(t, st, books, false)
+	if stats := runUpdate(t, st, books, false); stats.Unchanged != 4 {
+		t.Fatal(stats)
+	}
+	hidden, err := st.HiddenBooks(ctx)
+	if err != nil || len(hidden) != 2 || hidden[0].ID != ids["3"] || hidden[0].SourceDeleted || !hidden[1].SourceDeleted {
+		t.Fatal(hidden, err)
+	}
+	for _, k := range []string{"3", "2"} {
+		if _, err := st.BookFile(ctx, ids[k]); err == nil {
+			t.Fatal("visible after update", k)
+		}
+		if err := st.SetBookDeleted(ctx, ids[k], false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.BookFile(ctx, ids["2"]); err == nil {
+		t.Fatal("source deletion lost")
+	}
+	if _, err := st.BookFile(ctx, ids["3"]); err != nil {
+		t.Fatal(err)
+	}
+	if items, err := st.HiddenBooks(ctx); err != nil || len(items) != 0 {
+		t.Fatal(items, err)
+	}
+}

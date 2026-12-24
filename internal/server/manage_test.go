@@ -152,6 +152,17 @@ func TestUploadDeleteExport(t *testing.T) {
 		t.Errorf("deleted book still searchable: %v", stats)
 	}
 
+	resp, err = client.Get(ts.URL + "/admin/books/hidden")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hidden []store.HiddenBook
+	err = json.NewDecoder(resp.Body).Decode(&hidden)
+	resp.Body.Close()
+	if err != nil || len(hidden) != 1 || hidden[0].ID != bookID {
+		t.Fatal(hidden, err)
+	}
+
 	// Restoration
 	resp = postJSON(t, client, ts.URL+"/admin/books/"+itoa64(bookID)+"/restore", nil)
 	resp.Body.Close()

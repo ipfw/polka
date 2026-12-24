@@ -1,3 +1,4 @@
+import HiddenBooks from "./HiddenBooks";
 import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -331,6 +332,8 @@ const AdminLibraryPage = () => {
           </ul>
         )}
       </section>
+
+      <HiddenBooks />
 
       <section className="library-admin__section">
         <h2>{t("admin.collections")}</h2>

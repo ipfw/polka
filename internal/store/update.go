@@ -194,7 +194,7 @@ func (u *UpdateSession) loadBooks() error {
 	rows, err := u.s.db.QueryContext(u.ctx, `
 		SELECT b.id, b.lib_id, f.name, b.file, b.ext, b.title, coalesce(s.title, ''),
 		       coalesce(b.series_num, 0), b.size, b.lang, coalesce(b.year, 0), b.added,
-		       b.lib_rate, b.deleted, b.file_hash,
+		       b.lib_rate, coalesce(b.hidden_source_deleted, b.deleted), b.file_hash,
 		       coalesce((SELECT group_concat(a.last_name || char(31) || a.first_name || char(31) || a.middle_name, char(30))
 		                 FROM book_authors ba JOIN authors a ON a.id = ba.author_id WHERE ba.book_id = b.id), ''),
 		       coalesce((SELECT group_concat(g.code, char(30))
@@ -256,7 +256,9 @@ func (u *UpdateSession) begin() error {
 		insert: prep(`INSERT INTO books (lib_id, title, series_id, series_num, folder_id, file, ext, size, lang, year, added, lib_rate, deleted)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		update: prep(`UPDATE books SET lib_id = ?, title = ?, series_id = ?, series_num = ?, folder_id = ?, file = ?, ext = ?,
-			size = ?, lang = ?, year = ?, added = ?, lib_rate = ?, deleted = ? WHERE id = ?`),
+			size = ?, lang = ?, year = ?, added = ?, lib_rate = ?,
+            hidden_source_deleted = CASE WHEN hidden_source_deleted IS NOT NULL THEN ? END,
+            deleted = CASE WHEN hidden_source_deleted IS NULL THEN ? ELSE 1 END WHERE id = ?`),
 		delBA: prep(`DELETE FROM book_authors WHERE book_id = ?`),
 		delBG: prep(`DELETE FROM book_genres WHERE book_id = ?`),
 		delBK: prep(`DELETE FROM book_keywords WHERE book_id = ?`),
@@ -325,7 +327,7 @@ func (u *UpdateSession) Add(b *BookInput) error {
 		u.stats.Added++
 	} else {
 		if _, err := u.stmts.update.Exec(b.LibID, b.Title, seriesID, seriesNum, folderID,
-			b.File, b.Ext, b.Size, b.Lang, year, b.Added, b.Rate, boolToInt(b.Deleted), id); err != nil {
+			b.File, b.Ext, b.Size, b.Lang, year, b.Added, b.Rate, boolToInt(b.Deleted), boolToInt(b.Deleted), id); err != nil {
 			return fmt.Errorf("book %d %q: %w", id, b.Title, err)
 		}
 		for _, st := range []*sql.Stmt{u.stmts.delBA, u.stmts.delBG, u.stmts.delBK} {

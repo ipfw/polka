@@ -113,6 +113,7 @@ func New(cfg *config.Config, log *slog.Logger, st *store.Store, lib *library.Lib
 			"POST /admin/books/{id}/delete",
 			"POST /admin/books/{id}/restore",
 			"POST /admin/import/inpx",
+			"GET /admin/books/hidden",
 			"GET /admin/import/status",
 			"GET /admin/settings",
 			"POST /admin/settings",
@@ -128,6 +129,14 @@ func New(cfg *config.Config, log *slog.Logger, st *store.Store, lib *library.Lib
 	} else {
 		// Library management (administrator only; absent in demo mode)
 		if !s.demoMode() {
+			mux.HandleFunc("GET /admin/books/hidden", s.adminOnly(func(w http.ResponseWriter, r *http.Request) {
+				books, err := s.st.HiddenBooks(r.Context())
+				if err != nil {
+					s.apiError(w, err)
+					return
+				}
+				writeJSON(w, books)
+			}))
 			mux.HandleFunc("POST /admin/books/upload", s.adminOnly(s.handleBookUpload))
 			mux.HandleFunc("POST /admin/books/{id}/delete", s.adminOnly(s.handleBookSetDeleted(true)))
 			mux.HandleFunc("POST /admin/books/{id}/restore", s.adminOnly(s.handleBookSetDeleted(false)))

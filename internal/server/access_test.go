@@ -194,6 +194,7 @@ func TestRouteAccess(t *testing.T) {
 		{"POST", "/api/v1/sync/state", `{}`},
 	}
 	adminRoutes := []route{
+		{"GET", "/admin/books/hidden", ""},
 		{"GET", "/admin/import/status", ""},
 		{"GET", "/admin/settings", ""},
 		{"GET", "/admin/users", ""},

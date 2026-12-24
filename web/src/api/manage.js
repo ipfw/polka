@@ -63,3 +63,5 @@ export const saveSettings = async (settings) => {
   if (!res.ok) throw new Error(`Request failed: ${res.status}`);
   return res.json();
 };
+
+export const fetchHiddenBooks = () => api.getJson("admin/books/hidden");

@@ -136,7 +136,16 @@ func (s *Store) AddBook(ctx context.Context, b *BookInput) (int64, error) {
 
 // SetBookDeleted hides or restores a book, keeping the FTS index in sync.
 func (s *Store) SetBookDeleted(ctx context.Context, bookID int64, deleted bool) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE books SET deleted = ? WHERE id = ?`, boolToInt(deleted), bookID)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	query := `UPDATE books SET hidden_source_deleted=coalesce(hidden_source_deleted,deleted), deleted=1 WHERE id=? AND (deleted=0 OR hidden_source_deleted IS NOT NULL)`
+	if !deleted {
+		query = `UPDATE books SET deleted=hidden_source_deleted, hidden_source_deleted=NULL WHERE id=? AND hidden_source_deleted IS NOT NULL`
+	}
+	res, err := tx.ExecContext(ctx, query, bookID)
 	if err != nil {
 		return err
 	}
@@ -147,18 +156,48 @@ func (s *Store) SetBookDeleted(ctx context.Context, bookID int64, deleted bool) 
 	// Deleted books are kept out of the FTS index (so search counts stay
 	// honest); drop any stale row first so a restore never hits a
 	// duplicate rowid.
-	if _, err = s.db.ExecContext(ctx, `DELETE FROM book_search WHERE rowid = ?`, bookID); err != nil || deleted {
+	if _, err = tx.ExecContext(ctx, `DELETE FROM book_search WHERE rowid = ?`, bookID); err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `
+	_, err = tx.ExecContext(ctx, `
 		INSERT INTO book_search (rowid, title, authors, series)
 		SELECT b.id, b.title,
 		       coalesce((SELECT group_concat(trim(a.last_name || ' ' || a.first_name), ' ')
 		                 FROM book_authors ba JOIN authors a ON a.id = ba.author_id
 		                 WHERE ba.book_id = b.id), ''),
 		       coalesce(s.title, '')
-		FROM books b LEFT JOIN series s ON s.id = b.series_id WHERE b.id = ?`, bookID)
-	return err
+		FROM books b LEFT JOIN series s ON s.id = b.series_id WHERE b.id = ? AND b.deleted=0`, bookID)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+type HiddenBook struct {
+	ID            int64  `json:"id"`
+	Title         string `json:"title"`
+	Authors       string `json:"authors"`
+	SourceDeleted bool   `json:"sourceDeleted"`
+}
+
+func (s *Store) HiddenBooks(ctx context.Context) ([]HiddenBook, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT b.id,b.title,
+        coalesce((SELECT group_concat(trim(a.last_name || ' ' || a.first_name), ', ')
+        FROM book_authors ba JOIN authors a ON a.id=ba.author_id WHERE ba.book_id=b.id),''),
+        b.hidden_source_deleted FROM books b WHERE b.hidden_source_deleted IS NOT NULL ORDER BY b.id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	books := []HiddenBook{}
+	for rows.Next() {
+		var b HiddenBook
+		if err := rows.Scan(&b.ID, &b.Title, &b.Authors, &b.SourceDeleted); err != nil {
+			return nil, err
+		}
+		books = append(books, b)
+	}
+	return books, rows.Err()
 }
 
 // Clear empties the collection (for re-import on a running server).

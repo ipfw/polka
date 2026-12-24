@@ -462,11 +462,11 @@ func TestAddDeleteRestoreClear(t *testing.T) {
 	if got := must(st.SearchTitles(ctx, "Воскрес", 10)); len(got) != 1 {
 		t.Errorf("restored book missing from FTS: %v", titles(got))
 	}
-	if err := st.SetBookDeleted(ctx, ids["1984"], false); err != nil {
-		t.Errorf("restore imported book: %v", err)
+	if err := st.SetBookDeleted(ctx, ids["1984"], false); !errors.Is(err, ErrNotFound) {
+		t.Errorf("source-only deletion must not be restored: %v", err)
 	}
-	if got := must(st.SearchTitles(ctx, "1984", 10)); len(got) != 1 {
-		t.Errorf("restored imported book must be searchable: %v", titles(got))
+	if got := must(st.SearchTitles(ctx, "1984", 10)); len(got) != 0 {
+		t.Errorf("source deletion unexpectedly visible: %v", titles(got))
 	}
 	if err := st.SetBookDeleted(ctx, 99999, true); !errors.Is(err, ErrNotFound) {
 		t.Errorf("delete unknown: %v", err)

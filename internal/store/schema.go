@@ -1,7 +1,14 @@
 package store
 
 // The schema version is stored in PRAGMA user_version.
-const schemaVersion = 4
+const schemaVersion = 5
+
+// NULL = no manual hide. While hidden, retain the latest INPX flag here
+// and keep deleted = 1 for all existing catalog and search queries.
+const schemaV5 = `
+ALTER TABLE books ADD COLUMN hidden_source_deleted INTEGER CHECK (hidden_source_deleted IN (0,1));
+CREATE INDEX idx_books_hidden ON books(id) WHERE hidden_source_deleted IS NOT NULL;
+`
 
 // v4: KOReader partial-MD5 digests of served book files — the bridge
 // between kosync documents and catalog books. Recomputed lazily (on
