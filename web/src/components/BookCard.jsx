@@ -4,11 +4,13 @@ import { Link } from "react-router-dom";
 import api from "../api/api";
 import RatingStars from "./RatingStars";
 import { useIsRead } from "../readBooks";
+import { useBookTags } from "../bookTags";
 import "./BookCard.css";
 
 const BookCard = ({ book, size = "md" }) => {
   const [coverFailed, setCoverFailed] = useState(false);
   const isRead = useIsRead(book?.BookID);
+  const tags = useBookTags(book?.BookID);
 
   if (!book) return null;
 
@@ -90,6 +92,15 @@ const BookCard = ({ book, size = "md" }) => {
             ) : (
               seriesLabel
             )}
+          </div>
+        )}
+        {tags.length > 0 && (
+          <div className="book-card__tags" title={tags.map((tag) => tag.name).join(", ")}>
+            {tags.map((tag) => (
+              <Link key={tag.id} to={`/tags?ids=${tag.id}`} className="book-card__meta-link">
+                #{tag.name}
+              </Link>
+            ))}
           </div>
         )}
       </div>

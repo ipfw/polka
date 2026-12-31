@@ -68,6 +68,11 @@ const TopBar = ({ user, onLogout, desktop = false, sync = null }) => {
               {t("nav.lists")}
             </Link>
           )}
+          {user && (
+            <Link to="/tags" className={`topbar__nav-link ${isActive("/tags") ? "is-active" : ""}`}>
+              {t("nav.tags")}
+            </Link>
+          )}
           {(sync || desktop) && (
             <Link to="/sync" className={`topbar__nav-link ${isActive("/sync") ? "is-active" : ""}`}>
               {t("nav.server")}

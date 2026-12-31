@@ -12,7 +12,7 @@
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 24px;
+  gap: 16px;
   height: var(--header-h);
 }
 
@@ -60,7 +60,7 @@
 }
 
 .topbar__nav-link {
-  padding: 8px 14px;
+  padding: 8px 11px;
   border-radius: 999px;
   color: var(--fg-muted);
   font-weight: 600;
@@ -145,7 +145,9 @@
   cursor: not-allowed;
 }
 
-@media (max-width: 900px) {
+/* An administrator has six menu items: below this width they do not fit
+   in one row with the search. */
+@media (max-width: 1240px) {
   .topbar__row {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-rows: auto auto;
@@ -294,10 +296,16 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   cursor: pointer;
-  margin-left: 8px;
 }
 
 .topbar__lang:hover {
   color: var(--fg);
   border-color: var(--fg);
+}
+
+/* The two-row header is taller: sticky content below must clear it. */
+@media (max-width: 1240px) {
+  :root {
+    --header-h: 90px;
+  }
 }

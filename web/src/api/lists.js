@@ -1,7 +1,7 @@
 import { getLang } from "../i18n";
 import api from "./api";
 
-const post = async (path, body) => {
+export const post = async (path, body) => {
   const res = await fetch(api.buildUrl(path), {
     method: "POST",
     credentials: "include",

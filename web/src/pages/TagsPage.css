@@ -1,0 +1,13 @@
+.tags-page__offered {
+  margin-bottom: 18px;
+}
+
+.tags-page__label,
+.tags-page__total {
+  font-size: 14px;
+  color: var(--fg-muted);
+}
+
+.tags-page__total {
+  margin: 0 0 16px;
+}

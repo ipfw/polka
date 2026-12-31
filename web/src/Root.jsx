@@ -11,10 +11,12 @@ import AdminUsersPage from "./pages/AdminUsersPage";
 import AdminLibraryPage from "./pages/AdminLibraryPage";
 import ReaderPage from "./pages/ReaderPage";
 import ListsPage from "./pages/ListsPage";
+import TagsPage from "./pages/TagsPage";
 import SyncPage from "./pages/SyncPage";
 import { fetchConfig } from "./api/fetchBooks";
 import { fetchMe, logout } from "./api/auth";
 import { loadReadBooks, resetReadBooks } from "./readBooks";
+import { loadTags, resetTags } from "./bookTags";
 import "./theme.css";
 import "./Root.css";
 
@@ -54,10 +56,15 @@ const Root = () => {
     if (!authRequired || user) loadConfig();
   }, [authChecked, authRequired, user, loadConfig]);
 
-  // ✓ badges on book cards: the user's read books, loaded once per sign-in.
+  // ✓ badges and tags on book cards, loaded once per sign-in.
   useEffect(() => {
-    if (user) loadReadBooks();
-    else resetReadBooks();
+    if (user) {
+      loadReadBooks();
+      loadTags();
+    } else {
+      resetReadBooks();
+      resetTags();
+    }
   }, [user]);
 
   const handleLogout = () => {
@@ -99,6 +106,7 @@ const Root = () => {
         <Route path="/" element={layout(<HomePage config={config} />)} />
         <Route path="/search" element={layout(<SearchPage config={config} />)} />
         <Route path="/lists" element={user ? layout(<ListsPage />) : <Navigate to="/" replace />} />
+        <Route path="/tags" element={user ? layout(<TagsPage />) : <Navigate to="/" replace />} />
         <Route path="/book/:bookId" element={layout(<BookPage user={user} sync={sync} />)} />
         {(sync || isDesktop) && <Route path="/sync" element={layout(<SyncPage />)} />}
         {/* Читалка — без общей шапки, у неё свой минимальный интерфейс */}

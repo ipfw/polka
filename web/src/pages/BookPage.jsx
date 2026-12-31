@@ -13,6 +13,7 @@ import { setRead, toggleWishlist } from "../api/lists";
 import { setBookRead } from "../readBooks";
 import { fetchReaderEmail, setReaderEmail, sendBook } from "../api/send";
 import ListsMenu from "../components/ListsMenu";
+import TagEditor from "../components/TagEditor";
 import "./BookPage.css";
 
 const formatBytes = (bytes) => {
@@ -456,6 +457,8 @@ const BookPage = ({ user, sync }) => {
               </div>
             )
           )}
+
+          {user && <TagEditor bookId={Number(bookId)} />}
 
           <div className="book-page__actions">
             {[".fb2", ".txt", ".pdf", ".epub"].includes(Ext) && (

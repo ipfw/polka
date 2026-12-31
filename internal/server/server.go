@@ -238,6 +238,14 @@ func New(cfg *config.Config, log *slog.Logger, st *store.Store, lib *library.Lib
 	mux.HandleFunc("POST /api/v1/books/{id}/read", s.protected(s.maybeSyncAfter(s.handleReadToggle)))
 	mux.HandleFunc("GET /api/v1/read", s.protected(s.handleReadIDs))
 
+	// Personal book tags
+	mux.HandleFunc("GET /api/v1/tags", s.protected(s.handleTagsGet))
+	mux.HandleFunc("GET /api/v1/tags/books", s.protected(s.handleTagBooks))
+	mux.HandleFunc("POST /api/v1/tags/{id}", s.protected(s.handleTagRename))
+	mux.HandleFunc("POST /api/v1/tags/{id}/delete", s.protected(s.handleTagDelete))
+	mux.HandleFunc("POST /api/v1/books/{id}/tags", s.protected(s.handleBookTagAdd))
+	mux.HandleFunc("POST /api/v1/books/{id}/tags/remove", s.protected(s.handleBookTagRemove))
+
 	mux.Handle("/", spaHandler(webFS))
 
 	return &http.Server{
