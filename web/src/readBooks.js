@@ -1,43 +1,40 @@
 // The set of books the signed-in user marked read — for the ✓ badge on book
-// cards. Loaded once per session, kept in sync by the "Read" toggle.
+// cards. Loaded at sign-in, refreshed while the page stays open (see
+// refreshMarks.js), kept in sync by the "Read" toggle.
 import { useSyncExternalStore } from "react";
 import { fetchReadIds } from "./api/lists";
 
 let ids = new Set();
-let loading = null;
+let request = 0;
 const listeners = new Set();
 
-const emit = () => {
-  ids = new Set(ids); // new identity so subscribers re-render
+const set = (next) => {
+  ids = next; // new identity so subscribers re-render
   listeners.forEach((l) => l());
 };
 
 export const loadReadBooks = () => {
-  if (!loading) {
-    loading = fetchReadIds()
-      .then((res) => {
-        ids = new Set((res?.ids ?? []).map(Number));
-        listeners.forEach((l) => l());
-      })
-      .catch(() => {
-        loading = null; // anonymous or offline: try again next time
-      });
-  }
-  return loading;
+  const mine = ++request;
+  return fetchReadIds()
+    .then((res) => {
+      if (mine === request) set(new Set((res?.ids ?? []).map(Number)));
+    })
+    .catch(() => {}); // anonymous or offline: keep what we have
 };
 
 export const resetReadBooks = () => {
-  ids = new Set();
-  loading = null;
-  listeners.forEach((l) => l());
+  request += 1;
+  set(new Set());
 };
 
 export const setBookRead = (bookId, read) => {
   const id = Number(bookId);
   if (read === ids.has(id)) return;
-  if (read) ids.add(id);
-  else ids.delete(id);
-  emit();
+  request += 1; // a load already under way may not know about this change
+  const next = new Set(ids);
+  if (read) next.add(id);
+  else next.delete(id);
+  set(next);
 };
 
 const subscribe = (listener) => {

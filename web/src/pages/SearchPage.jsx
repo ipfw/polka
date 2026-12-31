@@ -210,7 +210,10 @@ const SearchPage = ({ config }) => {
                 state={{ title: a.Authors }}
                 className="search-page__list-link"
               >
-                <span>{a.Authors}</span>
+                <span>
+                  {a.Authors}
+                  {a.Alias && <small className="search-page__alias">{t("aliases.found", { name: a.Alias })}</small>}
+                </span>
                 <span className="tag">{t("books.count", { n: a.Books })}</span>
               </Link>
             </li>

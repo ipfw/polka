@@ -103,6 +103,12 @@ const BookPage = ({ user, sync }) => {
   const [readBusy, setReadBusy] = useState(false);
   const isRead = readListId !== null && listIds.includes(readListId);
 
+  // The server has just told whether the book is read: keep its ✓ badge right.
+  const loadedId = data?.bookForm?.BookID;
+  useEffect(() => {
+    if (readListId !== null && String(loadedId) === String(bookId)) setBookRead(bookId, isRead);
+  }, [loadedId, bookId, readListId, isRead]);
+
   // "Read": also for books read outside Polka. Marking read drops the book
   // from "Want to read" (the server does the same).
   const flipRead = () => {

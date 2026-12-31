@@ -28,6 +28,9 @@ mobile reading app.
 - **Search everything.** Titles, authors, series, genres — and ISBN: paste an
   ISBN in any format and Polka finds the book locally or resolves it via
   Open Library / Google Books.
+- **One author, many names.** The administrator can give an author other names
+  on the author page: other spellings are found by search and listed together,
+  pseudonyms link the authors to each other. Catalog updates keep them.
 - **Reading lists & ratings.** Build custom lists, mark books you want to read,
   rate books 1–5 — average ratings are visible to everyone on your server.
   External ratings (LiveLib, Google Books, Open Library) can be enabled per

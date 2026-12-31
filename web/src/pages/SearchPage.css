@@ -141,6 +141,13 @@
   text-decoration: none;
 }
 
+.search-page__alias {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  color: var(--fg-muted);
+}
+
 .search-page__list-link:hover span:first-child {
   color: var(--accent-strong);
 }

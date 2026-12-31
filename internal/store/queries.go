@@ -308,6 +308,46 @@ func (s *Store) SearchAuthors(ctx context.Context, query string, limit int) ([]A
 	return out, rows.Err()
 }
 
+// AuthorsNamed returns the authors found by name that match accepts. Unlike
+// SearchAuthors it is driven by the index alone (CROSS JOIN fixes the order):
+// it is called for every alias behind a page, so it has to be cheap.
+func (s *Store) AuthorsNamed(ctx context.Context, name string, match func(string) bool) ([]AuthorEntry, error) {
+	q := ftsQuery(name, "")
+	if q == "" {
+		return nil, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT a.id, trim(a.last_name || ' ' || a.first_name || ' ' || a.middle_name)
+		FROM authors_search f CROSS JOIN authors a ON a.id = f.rowid
+		WHERE f.authors_search MATCH ?`, q)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AuthorEntry
+	for rows.Next() {
+		var e AuthorEntry
+		if err := rows.Scan(&e.ID, &e.Name); err != nil {
+			return nil, err
+		}
+		if match(e.Name) {
+			out = append(out, e)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close() // the store has one connection
+	for i := range out {
+		if err := s.db.QueryRowContext(ctx, `
+			SELECT count(*) FROM book_authors ba JOIN books b ON b.id = ba.book_id
+			WHERE ba.author_id = ? AND b.deleted = 0`, out[i].ID).Scan(&out[i].Books); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 func (s *Store) SearchSeries(ctx context.Context, query string, limit int) ([]SeriesEntry, error) {
 	q := ftsQuery(query, "")
 	if q == "" {
@@ -336,20 +376,32 @@ func (s *Store) SearchSeries(ctx context.Context, query string, limit int) ([]Se
 	return out, rows.Err()
 }
 
-func (s *Store) AuthorBooks(ctx context.Context, authorID int64) ([]Book, string, error) {
+// AuthorName returns the author's full name as the catalog has it.
+func (s *Store) AuthorName(ctx context.Context, authorID int64) (string, error) {
 	var name string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT trim(last_name || ' ' || first_name || ' ' || middle_name) FROM authors WHERE id = ?`,
 		authorID).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, "", ErrNotFound
+		return "", ErrNotFound
 	}
+	return name, err
+}
+
+// AuthorBooks returns the author's books and name. Books of the authors in
+// same (other catalog entries of the same person) are listed along.
+func (s *Store) AuthorBooks(ctx context.Context, authorID int64, same ...int64) ([]Book, string, error) {
+	name, err := s.AuthorName(ctx, authorID)
 	if err != nil {
 		return nil, "", err
 	}
+	args := []any{authorID}
+	for _, id := range same {
+		args = append(args, id)
+	}
 	books, err := s.queryBooks(ctx,
-		`b.id IN (SELECT book_id FROM book_authors WHERE author_id = ?)`,
-		`coalesce(s.title, ''), b.series_num, b.title`, 0, 0, authorID)
+		`b.id IN (SELECT book_id FROM book_authors WHERE author_id IN (?`+strings.Repeat(", ?", len(same))+`))`,
+		`coalesce(s.title, ''), b.series_num, b.title`, 0, 0, args...)
 	return books, name, err
 }
 

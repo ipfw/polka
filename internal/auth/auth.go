@@ -74,7 +74,7 @@ func Open(path string) (*Service, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + progressSchema + settingsSchema + listsSchema + tagsSchema + kosyncSchema); err != nil {
+	if _, err := db.Exec(schema + progressSchema + settingsSchema + listsSchema + tagsSchema + aliasesSchema + kosyncSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("auth schema: %w", err)
 	}

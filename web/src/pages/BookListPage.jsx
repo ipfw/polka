@@ -2,6 +2,7 @@ import { t } from "../i18n";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import BookCard from "../components/BookCard";
+import OtherNames from "../components/OtherNames";
 import { fetchAuthorBooks, fetchSeriesBooks, fetchShelfBooks } from "../api/fetchBooks";
 import { exportUrl } from "../api/manage";
 import "./BookListPage.css";
@@ -30,7 +31,7 @@ const seriesOf = (books) => {
   return [...byId.values()].sort((a, b) => a.title.localeCompare(b.title));
 };
 
-const BookListPage = ({ kind }) => {
+const BookListPage = ({ kind, user }) => {
   const params = useParams();
   const id =
     kind === "author" ? params.authorId : kind === "series" ? params.seriesId : params.shelfId;
@@ -43,6 +44,8 @@ const BookListPage = ({ kind }) => {
 
   const [books, setBooks] = useState([]);
   const [resolvedTitle, setResolvedTitle] = useState("");
+  const [otherNames, setOtherNames] = useState([]);
+  const [version, setVersion] = useState(0); // bumped to reload after an edit
   const [hasMore, setHasMore] = useState(false);
   const [nextOffset, setNextOffset] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -55,6 +58,7 @@ const BookListPage = ({ kind }) => {
     setLoading(true);
     setError(null);
     setResolvedTitle("");
+    setOtherNames([]);
     setHasMore(false);
     setNextOffset(0);
     const params = kind === "shelf" ? { shelfId: id } : { selectedItemID: id };
@@ -63,6 +67,7 @@ const BookListPage = ({ kind }) => {
         if (cancelled) return;
         setBooks(res?.titlesList ?? []);
         setResolvedTitle(res?.title ?? "");
+        setOtherNames(res?.otherNames ?? []);
         if (kind === "shelf") {
           setHasMore(Boolean(res?.hasMore));
           setNextOffset(Number(res?.nextOffset ?? (res?.titlesList?.length ?? 0)));
@@ -73,7 +78,7 @@ const BookListPage = ({ kind }) => {
     return () => {
       cancelled = true;
     };
-  }, [id, kind]);
+  }, [id, kind, version]);
 
   const sortedBooks =
     kind === "series"
@@ -123,6 +128,15 @@ const BookListPage = ({ kind }) => {
               </>
             )}
           </p>
+        )}
+        {kind === "author" && !loading && !error && (
+          <OtherNames
+            key={id}
+            authorId={id}
+            names={otherNames}
+            canEdit={user?.role === "admin"}
+            onChange={() => setVersion((v) => v + 1)}
+          />
         )}
       </header>
 

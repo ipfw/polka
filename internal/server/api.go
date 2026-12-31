@@ -269,9 +269,14 @@ func (s *Server) handleGetSearchStats(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, err)
 		return
 	}
+	hits, err := s.searchAliases(r.Context(), query)
+	if err != nil {
+		s.apiError(w, err)
+		return
+	}
 	writeJSON(w, map[string]any{"searchStats": map[string]int{
 		"bookTitles": stats.BookTitles,
-		"authors":    stats.Authors,
+		"authors":    stats.Authors + len(hits),
 		"bookSeries": stats.BookSeries,
 		"genres":     len(s.searchGenres(r, query)),
 	}})
@@ -297,7 +302,15 @@ func (s *Server) handleGetSearchAuthors(w http.ResponseWriter, r *http.Request) 
 		s.apiError(w, err)
 		return
 	}
-	list := make([]map[string]any, 0, len(authors))
+	hits, err := s.searchAliases(r.Context(), searchParam(r))
+	if err != nil {
+		s.apiError(w, err)
+		return
+	}
+	list := make([]map[string]any, 0, len(hits)+len(authors))
+	for _, h := range hits {
+		list = append(list, map[string]any{"AuthorID": h.ID, "Authors": h.Name, "Books": h.Books, "Alias": h.Alias})
+	}
 	for _, a := range authors {
 		list = append(list, map[string]any{"AuthorID": a.ID, "Authors": a.Name, "Books": a.Books})
 	}
@@ -323,12 +336,22 @@ func (s *Server) handleGetAuthorBooks(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "selectedItemID required", http.StatusBadRequest)
 		return
 	}
-	books, name, err := s.st.AuthorBooks(r.Context(), id)
+	name, err := s.st.AuthorName(r.Context(), id)
 	if err != nil {
 		s.apiError(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"titlesList": booksJSON(books), "title": name})
+	names, same, err := s.otherNames(r.Context(), name)
+	if err != nil {
+		s.apiError(w, err)
+		return
+	}
+	books, name, err := s.st.AuthorBooks(r.Context(), id, same...)
+	if err != nil {
+		s.apiError(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"titlesList": booksJSON(books), "title": name, "otherNames": names})
 }
 
 func (s *Server) handleGetSeriesBooks(w http.ResponseWriter, r *http.Request) {

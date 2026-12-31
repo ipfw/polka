@@ -114,6 +114,8 @@ func New(cfg *config.Config, log *slog.Logger, st *store.Store, lib *library.Lib
 			"POST /admin/books/{id}/restore",
 			"POST /admin/import/inpx",
 			"GET /admin/books/hidden",
+			"POST /admin/authors/{id}/aliases",
+			"POST /admin/authors/aliases/{id}/delete",
 			"GET /admin/import/status",
 			"GET /admin/settings",
 			"POST /admin/settings",
@@ -140,6 +142,8 @@ func New(cfg *config.Config, log *slog.Logger, st *store.Store, lib *library.Lib
 			mux.HandleFunc("POST /admin/books/upload", s.adminOnly(s.handleBookUpload))
 			mux.HandleFunc("POST /admin/books/{id}/delete", s.adminOnly(s.handleBookSetDeleted(true)))
 			mux.HandleFunc("POST /admin/books/{id}/restore", s.adminOnly(s.handleBookSetDeleted(false)))
+			mux.HandleFunc("POST /admin/authors/{id}/aliases", s.adminOnly(s.handleAliasAdd))
+			mux.HandleFunc("POST /admin/authors/aliases/{id}/delete", s.adminOnly(s.handleAliasDelete))
 			mux.HandleFunc("POST /admin/import/inpx", s.adminOnly(s.handleImportInpx))
 			mux.HandleFunc("GET /admin/import/status", s.adminOnly(s.handleImportStatus))
 		}
