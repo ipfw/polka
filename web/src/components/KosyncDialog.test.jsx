@@ -11,7 +11,8 @@ describe("KosyncDialog", () => {
     fetchKosync.mockResolvedValue({ enabled: false, login: "reader" });
     setKosyncPassword.mockResolvedValue({ enabled: true });
     const onClose = vi.fn();
-    render(<KosyncDialog onClose={onClose} />);
+    render(<header><KosyncDialog onClose={onClose} /></header>);
+    expect(screen.getByRole("dialog").closest("header")).toBeNull();
     expect(await screen.findByText(t("kosync.off"))).toBeInTheDocument();
     expect(screen.getByText("reader")).toBeInTheDocument();
 
