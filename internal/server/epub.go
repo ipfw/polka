@@ -14,13 +14,18 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/net/html/charset"
+
 	"github.com/vestigiumincaligne/polka/internal/store"
 )
 
 var (
 	fb2HrefPattern    = regexp.MustCompile(`(?i)((?:xlink:)?href\s*=\s*["'])#([^"']+)(["'])`)
 	fb2SectionPattern = regexp.MustCompile(`(?i)<section(?:\s[^<>]*?)?>`)
-	fb2IDPattern      = regexp.MustCompile(`(?i)\sid\s*=\s*["'][^"']+["']`)
+	// Only a declaration at the very beginning counts.
+	xmlDeclPattern     = regexp.MustCompile(`^\s*<\?xml\s[^>]*\?>\s*`)
+	xmlEncodingPattern = regexp.MustCompile(`^\s*<\?xml\s[^>]*?encoding\s*=\s*["']([^"']+)["']`)
+	fb2IDPattern       = regexp.MustCompile(`(?i)\sid\s*=\s*["'][^"']+["']`)
 )
 
 // handleBookEpub converts an FB2 book on first request. It reads the source
@@ -116,11 +121,57 @@ func serveEpub(w http.ResponseWriter, r *http.Request, path string, f *store.Boo
 	http.ServeFile(w, r, path)
 }
 
+// fb2ToUTF8 converts a book to UTF-8, the only encoding pandoc reads (a good
+// part of the FB2 files out there are windows-1251), and drops the characters
+// XML forbids.
+func fb2ToUTF8(data []byte) ([]byte, error) {
+	label := ""
+	hasBOM := bytes.HasPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	if hasBOM {
+		data = data[3:]
+	}
+	if m := xmlEncodingPattern.FindSubmatch(data); m != nil {
+		label = string(m[1])
+	}
+	switch {
+	case hasBOM:
+		label = "utf-8"
+	case bytes.HasPrefix(data, []byte{0xFF, 0xFE}):
+		label = "utf-16le"
+	case bytes.HasPrefix(data, []byte{0xFE, 0xFF}):
+		label = "utf-16be"
+	}
+	if label != "" && !strings.EqualFold(label, "utf-8") {
+		rd, err := charset.NewReaderLabel(label, bytes.NewReader(data))
+		if err != nil {
+			return nil, fmt.Errorf("fb2 encoding %q: %w", label, err)
+		}
+		if data, err = io.ReadAll(rd); err != nil {
+			return nil, fmt.Errorf("fb2 encoding %q: %w", label, err)
+		}
+		data = bytes.TrimPrefix(data, []byte("\uFEFF"))
+	}
+	data = bytes.ToValidUTF8(data, []byte("\uFFFD"))
+	data = bytes.Map(func(r rune) rune {
+		if r < 0x20 && r != '\t' && r != '\n' && r != '\r' || r == 0xFFFE || r == 0xFFFF {
+			return -1
+		}
+		return r
+	}, data)
+	data = xmlDeclPattern.ReplaceAll(data, nil)
+	return append([]byte(`<?xml version="1.0" encoding="UTF-8"?>`+"\n"), data...), nil
+}
+
 // prepareFB2ForPandoc extracts embedded <binary> payloads beside the temporary
 // FB2 and rewrites local #image references. All generated paths are confined to
 // dir even if catalog/XML metadata contains path separators.
 func prepareFB2ForPandoc(data []byte, dir string) (string, error) {
+	data, err := fb2ToUTF8(data)
+	if err != nil {
+		return "", err
+	}
 	dec := xml.NewDecoder(bytes.NewReader(data))
+	dec.Strict = false // like the reader; pandoc has the final say
 	names := make(map[string]string)
 	used := make(map[string]string)
 
@@ -159,7 +210,7 @@ func prepareFB2ForPandoc(data []byte, dir string) (string, error) {
 		}
 		raw, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(payload), ""))
 		if err != nil {
-			return "", fmt.Errorf("decode embedded file %q: %w", id, err)
+			continue // a damaged picture is no reason to refuse the book
 		}
 		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o600); err != nil {
 			return "", fmt.Errorf("write embedded file %q: %w", name, err)
