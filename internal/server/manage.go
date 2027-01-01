@@ -51,6 +51,24 @@ type uploadResult struct {
 	Error       string         `json:"error,omitempty"`
 	Duplicate   *duplicateInfo `json:"duplicate,omitempty"`
 	NeedConfirm bool           `json:"needConfirm,omitempty"` // metadata match: can be uploaded with force=1
+	Meta        *uploadMeta    `json:"meta,omitempty"`        // check=1: what would be saved
+}
+
+// uploadMeta is the book description a client can review (check=1) and send
+// back corrected. Authors are written "Last First Middle".
+type uploadMeta struct {
+	Title     string   `json:"title"`
+	Authors   []string `json:"authors"`
+	Series    string   `json:"series"`
+	SeriesNum int      `json:"seriesNum"`
+}
+
+// uploadOptions are the form fields of an upload.
+type uploadOptions struct {
+	force bool        // add despite a book with the same title and author
+	check bool        // only report the metadata and duplicates, save nothing
+	meta  *uploadMeta // replaces the metadata read from the file
+	lang  string
 }
 
 func (s *Server) handleBookUpload(w http.ResponseWriter, r *http.Request) {
@@ -74,17 +92,26 @@ func (s *Server) handleBookUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	force := r.FormValue("force") == "1"
-	lang := reqLang(r)
+	opts := uploadOptions{force: r.FormValue("force") == "1", check: r.FormValue("check") == "1", lang: reqLang(r)}
+	if title := strings.TrimSpace(r.FormValue("title")); title != "" {
+		if len(files) != 1 {
+			http.Error(w, "metadata can be set for a single file only", http.StatusBadRequest)
+			return
+		}
+		num, _ := strconv.Atoi(r.FormValue("seriesNum"))
+		opts.meta = &uploadMeta{Title: title, Authors: r.MultipartForm.Value["author"],
+			Series: strings.TrimSpace(r.FormValue("series")), SeriesNum: num}
+	}
 	results := make([]uploadResult, 0, len(files))
 	for _, fh := range files {
-		res := s.saveUploadedBook(r.Context(), uploadDir, fh, force, lang)
+		res := s.saveUploadedBook(r.Context(), uploadDir, fh, opts)
 		results = append(results, res)
 	}
 	writeJSON(w, map[string]any{"results": results})
 }
 
-func (s *Server) saveUploadedBook(ctx context.Context, uploadDir string, fh *multipart.FileHeader, force bool, lang string) uploadResult {
+func (s *Server) saveUploadedBook(ctx context.Context, uploadDir string, fh *multipart.FileHeader, opts uploadOptions) uploadResult {
+	lang := opts.lang
 	res := uploadResult{Name: fh.Filename}
 
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(fh.Filename), "."))
@@ -155,8 +182,31 @@ func (s *Server) saveUploadedBook(ctx context.Context, uploadDir string, fh *mul
 	input.FileHash = fileHash
 	input.ContentHash = contentHash
 
+	if opts.meta != nil {
+		input.Title, input.Series, input.SeriesNum = opts.meta.Title, opts.meta.Series, opts.meta.SeriesNum
+		input.Authors = nil
+		for _, name := range opts.meta.Authors {
+			if name = strings.Join(strings.Fields(name), " "); name != "" {
+				input.Authors = append(input.Authors, s.catalogAuthor(ctx, name, false))
+			}
+		}
+	}
+	if opts.check {
+		discard()
+		res.Title = input.Title
+		res.Meta = &uploadMeta{Title: input.Title, Authors: []string{}, Series: input.Series, SeriesNum: input.SeriesNum}
+		for _, a := range input.Authors {
+			// An EPUB keeps the whole name as written, usually "First Last".
+			if a.First == "" && ext == "epub" && opts.meta == nil {
+				a = s.catalogAuthor(ctx, a.Last, true)
+			}
+			res.Meta.Authors = append(res.Meta.Authors, strings.Join(strings.Fields(a.Last+" "+a.First+" "+a.Middle), " "))
+		}
+		return res
+	}
+
 	// Level 3: metadata match — warn, but allow the upload.
-	if !force {
+	if !opts.force {
 		var lastNames []string
 		for _, a := range input.Authors {
 			lastNames = append(lastNames, a.Last)
@@ -233,11 +283,43 @@ func (s *Server) extractUploadMeta(path, base, ext string) *store.BookInput {
 		for _, name := range meta.Authors {
 			input.Authors = append(input.Authors, store.AuthorName{Last: name})
 		}
+		input.Series = meta.Series
+		input.SeriesNum = meta.SeriesNum
 		input.Lang = meta.Language
 		input.Keywords = meta.Subjects
 		input.Genres = library.GenresFromSubjects(meta.Subjects)
 	}
 	return input
+}
+
+// catalogAuthor turns a written name into its parts. The author of the catalog
+// with the same words in any order wins (the one with most books), so that an
+// upload does not create a second "Лев Толстой" next to "Толстой Лев".
+// Otherwise the last name is the first word, or the last one if firstLast.
+func (s *Server) catalogAuthor(ctx context.Context, name string, firstLast bool) store.AuthorName {
+	found, err := s.authorsNamed(ctx, name)
+	if err != nil {
+		s.log.Warn("upload author", "name", name, "error", err)
+	}
+	var best store.AuthorEntry
+	for _, a := range found {
+		if best.ID == 0 || a.Books > best.Books {
+			best = a
+		}
+	}
+	if best.ID != 0 {
+		if a, err := s.st.AuthorParts(ctx, best.ID); err == nil {
+			return a
+		}
+	}
+	words := strings.Fields(strings.ReplaceAll(name, ",", " "))
+	if len(words) < 2 {
+		return store.AuthorName{Last: strings.Join(words, " ")}
+	}
+	if firstLast && !strings.Contains(name, ",") {
+		words = append(words[len(words)-1:], words[:len(words)-1]...)
+	}
+	return store.AuthorName{Last: words[0], First: words[1], Middle: strings.Join(words[2:], " ")}
 }
 
 func sanitizeFileName(name string) string {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -117,6 +118,22 @@ func (s *Server) adminOnly(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		next(w, r)
+	}
+}
+
+// uploaderOnly lets in administrators and the logins from --uploaders.
+func (s *Server) uploaderOnly(next http.HandlerFunc) http.HandlerFunc {
+	admin := s.adminOnly(next)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if u := s.currentUser(r); u != nil {
+			for _, login := range strings.Split(s.cfg.Uploaders, ",") {
+				if login = strings.TrimSpace(login); login != "" && login == u.Login {
+					next(w, r)
+					return
+				}
+			}
+		}
+		admin(w, r)
 	}
 }
 

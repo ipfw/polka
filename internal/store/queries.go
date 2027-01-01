@@ -308,6 +308,14 @@ func (s *Store) SearchAuthors(ctx context.Context, query string, limit int) ([]A
 	return out, rows.Err()
 }
 
+// AuthorParts returns the author's name as stored, in parts.
+func (s *Store) AuthorParts(ctx context.Context, id int64) (AuthorName, error) {
+	a := AuthorName{ID: id}
+	err := s.db.QueryRowContext(ctx, `SELECT last_name, first_name, middle_name FROM authors WHERE id = ?`, id).
+		Scan(&a.Last, &a.First, &a.Middle)
+	return a, err
+}
+
 // AuthorsNamed returns the authors found by name that match accepts. Unlike
 // SearchAuthors it is driven by the index alone (CROSS JOIN fixes the order):
 // it is called for every alias behind a page, so it has to be cheap.

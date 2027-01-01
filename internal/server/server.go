@@ -139,7 +139,7 @@ func New(cfg *config.Config, log *slog.Logger, st *store.Store, lib *library.Lib
 				}
 				writeJSON(w, books)
 			}))
-			mux.HandleFunc("POST /admin/books/upload", s.adminOnly(s.handleBookUpload))
+			mux.HandleFunc("POST /admin/books/upload", s.uploaderOnly(s.handleBookUpload))
 			mux.HandleFunc("POST /admin/books/{id}/delete", s.adminOnly(s.handleBookSetDeleted(true)))
 			mux.HandleFunc("POST /admin/books/{id}/restore", s.adminOnly(s.handleBookSetDeleted(false)))
 			mux.HandleFunc("POST /admin/authors/{id}/aliases", s.adminOnly(s.handleAliasAdd))

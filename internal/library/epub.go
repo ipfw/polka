@@ -5,7 +5,9 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"math"
 	"path"
+	"strconv"
 	"strings"
 )
 
@@ -15,6 +17,9 @@ type EPUBMeta struct {
 	Authors  []string // full names as written in dc:creator
 	Language string
 	Subjects []string
+	// Series as written by Calibre (EPUB itself has no such field).
+	Series    string
+	SeriesNum int
 }
 
 // ParseEPUBFile reads the metadata of an EPUB file on disk.
@@ -77,6 +82,10 @@ func parseOPF(r io.Reader) (*EPUBMeta, error) {
 			Creators  []string `xml:"creator"`
 			Languages []string `xml:"language"`
 			Subjects  []string `xml:"subject"`
+			Metas     []struct {
+				Name    string `xml:"name,attr"`
+				Content string `xml:"content,attr"`
+			} `xml:"meta"`
 		} `xml:"metadata"`
 	}
 	dec := xml.NewDecoder(r)
@@ -100,6 +109,16 @@ func parseOPF(r io.Reader) (*EPUBMeta, error) {
 	for _, s := range opf.Metadata.Subjects {
 		if s = strings.TrimSpace(s); s != "" {
 			meta.Subjects = append(meta.Subjects, s)
+		}
+	}
+	for _, m := range opf.Metadata.Metas {
+		switch m.Name {
+		case "calibre:series":
+			meta.Series = strings.TrimSpace(m.Content)
+		case "calibre:series_index":
+			if n, err := strconv.ParseFloat(strings.TrimSpace(m.Content), 64); err == nil && n == math.Trunc(n) && n > 0 && n < 10000 {
+				meta.SeriesNum = int(n)
+			}
 		}
 	}
 	return meta, nil

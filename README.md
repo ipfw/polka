@@ -226,6 +226,7 @@ Everything has a sensible default. The most useful flags of `polka serve`:
 | `--addr` | `:12791` | listen address |
 | `--data-dir` | `~/.polka` | database, settings, covers cache |
 | `--library-dir` | — | folder with books (or inpx archives) |
+| `--uploaders` | — | logins (comma-separated) that may add books without the admin role, e.g. a bot |
 | `--auth` | `users` | `users` (accounts) or `none` (open access) |
 
 External rating/recommendation sources are configured in the web UI
