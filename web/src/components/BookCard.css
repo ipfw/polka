@@ -14,11 +14,19 @@
   background: var(--bg-muted);
   aspect-ratio: 2 / 3;
   box-shadow: var(--shadow-sm);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition: box-shadow 0.2s ease;
 }
 
-.book-card__cover-link:hover {
+.book-card__cover-wrap {
+  position: relative;
+  transition: transform 0.2s ease;
+}
+
+.book-card__cover-wrap:hover {
   transform: translateY(-2px);
+}
+
+.book-card__cover-wrap:hover .book-card__cover-link {
   box-shadow: var(--shadow-md);
 }
 
@@ -55,23 +63,6 @@
   padding: 2px 8px;
   border-radius: 999px;
   backdrop-filter: blur(6px);
-}
-
-.book-card__read-badge {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--accent, #f4c430);
-  color: #1d1d1f;
-  font-weight: 700;
-  font-size: 15px;
-  line-height: 1;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
 .book-card__meta {

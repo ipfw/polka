@@ -5,7 +5,9 @@ import { useSyncExternalStore } from "react";
 import { fetchReadIds } from "./api/lists";
 
 let ids = new Set();
+let loaded = false; // marks are available: signed in and the list has arrived
 let request = 0;
+let session = 0;
 const listeners = new Set();
 
 const set = (next) => {
@@ -15,15 +17,21 @@ const set = (next) => {
 
 export const loadReadBooks = () => {
   const mine = ++request;
+  const mySession = session;
   return fetchReadIds()
     .then((res) => {
+      if (mySession !== session) return; // signed out meanwhile
+      loaded = true;
       if (mine === request) set(new Set((res?.ids ?? []).map(Number)));
+      else listeners.forEach((l) => l());
     })
     .catch(() => {}); // anonymous or offline: keep what we have
 };
 
 export const resetReadBooks = () => {
   request += 1;
+  session += 1;
+  loaded = false;
   set(new Set());
 };
 
@@ -44,3 +52,6 @@ const subscribe = (listener) => {
 
 export const useIsRead = (bookId) =>
   useSyncExternalStore(subscribe, () => ids.has(Number(bookId)), () => false);
+
+// Whether book cards may offer the "Read" toggle.
+export const useCanMarkRead = () => useSyncExternalStore(subscribe, () => loaded, () => false);

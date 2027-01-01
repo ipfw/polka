@@ -1,0 +1,63 @@
+/* The tap area is larger than the visible circle. */
+.read-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.read-toggle--button {
+  cursor: pointer;
+}
+
+.read-toggle--button[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+.book-card__read-badge,
+.book-card__read-empty {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.book-card__read-badge {
+  background: var(--accent, #f4c430);
+  color: #1d1d1f;
+}
+
+.book-card__read-empty {
+  background: rgba(29, 29, 31, 0.45);
+  color: rgba(255, 255, 255, 0.9);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.read-toggle--button:hover .book-card__read-empty {
+  background: rgba(29, 29, 31, 0.8);
+}
+
+/* With a mouse the empty mark appears over the cover; touch screens have no
+   hover, so there it is always visible. */
+@media (hover: hover) {
+  .book-card__read-empty {
+    opacity: 0;
+  }
+
+  .book-card__cover-wrap:hover .book-card__read-empty,
+  .read-toggle--button:focus-visible .book-card__read-empty {
+    opacity: 1;
+  }
+}

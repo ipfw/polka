@@ -1,15 +1,13 @@
-import { t } from "../i18n";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../api/api";
 import RatingStars from "./RatingStars";
-import { useIsRead } from "../readBooks";
+import ReadToggle from "./ReadToggle";
 import { useBookTags } from "../bookTags";
 import "./BookCard.css";
 
 const BookCard = ({ book, size = "md" }) => {
   const [coverFailed, setCoverFailed] = useState(false);
-  const isRead = useIsRead(book?.BookID);
   const tags = useBookTags(book?.BookID);
 
   if (!book) return null;
@@ -26,40 +24,38 @@ const BookCard = ({ book, size = "md" }) => {
 
   return (
     <article className={`book-card book-card--${size}`}>
-      <Link to={`/book/${BookID}`} className="book-card__cover-link" aria-label={Title}>
-        <div className="book-card__cover">
-          {coverFailed ? (
-            <div className="book-card__cover-fallback">
-              <span>{initials || "?"}</span>
-            </div>
-          ) : (
-            <img
-              src={api.coverUrl(BookID)}
-              alt=""
-              loading="lazy"
-              onError={() => setCoverFailed(true)}
-            />
-          )}
-          {isRead && (
-            <div className="book-card__read-badge" title={t("card.read")} aria-label={t("card.read")}>
-              ✓
-            </div>
-          )}
-          {LibRate > 0 && (
-            <div className="book-card__rating-badge">
-              <RatingStars value={LibRate} size="sm" showNumeric={false} />
-            </div>
-          )}
-          {typeof ReadingProgress === "number" && (
-            <div className="book-card__progress" title={`${Math.round(ReadingProgress * 100)}%`}>
-              <div
-                className="book-card__progress-fill"
-                style={{ width: `${Math.max(2, Math.round(ReadingProgress * 100))}%` }}
+      <div className="book-card__cover-wrap">
+        <Link to={`/book/${BookID}`} className="book-card__cover-link" aria-label={Title}>
+          <div className="book-card__cover">
+            {coverFailed ? (
+              <div className="book-card__cover-fallback">
+                <span>{initials || "?"}</span>
+              </div>
+            ) : (
+              <img
+                src={api.coverUrl(BookID)}
+                alt=""
+                loading="lazy"
+                onError={() => setCoverFailed(true)}
               />
-            </div>
-          )}
-        </div>
-      </Link>
+            )}
+            {LibRate > 0 && (
+              <div className="book-card__rating-badge">
+                <RatingStars value={LibRate} size="sm" showNumeric={false} />
+              </div>
+            )}
+            {typeof ReadingProgress === "number" && (
+              <div className="book-card__progress" title={`${Math.round(ReadingProgress * 100)}%`}>
+                <div
+                  className="book-card__progress-fill"
+                  style={{ width: `${Math.max(2, Math.round(ReadingProgress * 100))}%` }}
+                />
+              </div>
+            )}
+          </div>
+        </Link>
+        <ReadToggle bookId={BookID} />
+      </div>
 
       <div className="book-card__meta">
         <Link to={`/book/${BookID}`} className="book-card__title" title={Title}>
