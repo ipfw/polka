@@ -85,3 +85,13 @@ func TestForbesFetch(t *testing.T) {
 		t.Error("article should be fetched once")
 	}
 }
+
+func TestForbesFetchBrowserCheck(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<html><body><script>get_jhash()</script></body></html>`))
+	}))
+	defer ts.Close()
+	if _, err := NewForbes(ts.URL).Fetch(context.Background(), nil); err == nil {
+		t.Fatal("a page without articles must be reported, not counted as an empty sync")
+	}
+}

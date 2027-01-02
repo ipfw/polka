@@ -2,6 +2,7 @@ package sources
 
 import (
 	"context"
+	"errors"
 	"html"
 	"regexp"
 	"strings"
@@ -71,6 +72,10 @@ func (f *Forbes) Fetch(ctx context.Context, known map[string]bool) ([]*collectio
 		file.Slug = slug
 		file.URL = forbesBase + path
 		out = append(out, file)
+	}
+	if len(seen) == 0 {
+		// The site answers 200 with a browser check instead of the page.
+		return nil, errors.New("Forbes не отдал список статей: похоже, включена проверка браузера; подборку можно добавить JSON-файлом")
 	}
 	return out, nil
 }
