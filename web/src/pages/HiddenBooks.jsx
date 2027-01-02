@@ -1,14 +1,22 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { fetchHiddenBooks, restoreBook } from "../api/manage";
 import { t } from "../i18n";
+import "./AdminLibraryPage.css";
+
+const PAGE = 50;
 
 export default function HiddenBooks() {
   const [books, setBooks] = useState(null);
   const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(PAGE);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [reload, setReload] = useState(0);
+
+  // The router keeps the scroll position of the management page.
+  useEffect(() => { window.scrollTo(0, 0); }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -36,8 +44,11 @@ export default function HiddenBooks() {
   const term = query.trim().toLowerCase();
   const matches = books?.filter((b) => [b.title, b.authors, String(b.id)].some((v) => v.toLowerCase().includes(term)));
   return (
-    <section className="library-admin__section">
-      <h2>{t("hidden.title")}{books && " (" + books.length + ")"}</h2>
+    <div className="container library-admin">
+      <header className="library-admin__header">
+        <Link to="/admin/library">{t("hidden.back")}</Link>
+        <h1>{t("hidden.title")}{books && " (" + books.length + ")"}</h1>
+      </header>
       <p className="library-admin__hint">{t("hidden.hint")}</p>
       {error && <p role="alert">{error} <button className="btn btn-link" type="button" onClick={() => {
         setError(""); setBooks(null); setReload((n) => n + 1);
@@ -46,11 +57,11 @@ export default function HiddenBooks() {
       {!books && !error && t("loading")}
       {books?.length === 0 && t("hidden.empty")}
       {books?.length > 0 && <>
-        <input type="search" aria-label={t("hidden.search")} placeholder={t("hidden.search")}
-          value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" className="library-admin__search" aria-label={t("hidden.search")} placeholder={t("hidden.search")}
+          value={query} onChange={(e) => { setQuery(e.target.value); setLimit(PAGE); }} />
         {!matches.length && <p>{t("hidden.noMatches")}</p>}
         <ul className="library-admin__results">
-          {matches.map((book) => (
+          {matches.slice(0, limit).map((book) => (
             <li key={book.id} style={{ flexWrap: "wrap" }}>
               <div style={{ flex: "1 1 16rem", overflowWrap: "anywhere" }}>
                 <strong>{book.title}</strong> · ID {book.id}
@@ -63,7 +74,12 @@ export default function HiddenBooks() {
             </li>
           ))}
         </ul>
+        {matches.length > limit && (
+          <button type="button" className="btn btn-ghost library-admin__more" onClick={() => setLimit((n) => n + PAGE)}>
+            {t("lists.more")} ({matches.length - limit})
+          </button>
+        )}
       </>}
-    </section>
+    </div>
   );
 }

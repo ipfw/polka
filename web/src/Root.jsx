@@ -9,6 +9,7 @@ import SearchPage from "./pages/SearchPage";
 import LoginPage from "./pages/LoginPage";
 import AdminUsersPage from "./pages/AdminUsersPage";
 import AdminLibraryPage from "./pages/AdminLibraryPage";
+import HiddenBooks from "./pages/HiddenBooks";
 import ReaderPage from "./pages/ReaderPage";
 import ListsPage from "./pages/ListsPage";
 import TagsPage from "./pages/TagsPage";
@@ -128,6 +129,10 @@ const Root = () => {
           element={
             user?.role === "admin" ? layout(<AdminLibraryPage />) : <Navigate to="/" replace />
           }
+        />
+        <Route
+          path="/admin/hidden"
+          element={user?.role === "admin" ? layout(<HiddenBooks />) : <Navigate to="/" replace />}
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

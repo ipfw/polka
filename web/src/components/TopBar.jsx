@@ -83,7 +83,7 @@ const TopBar = ({ user, onLogout, desktop = false, sync = null }) => {
             <>
               <Link
                 to="/admin/library"
-                className={`topbar__nav-link ${isActive("/admin/library") ? "is-active" : ""}`}
+                className={`topbar__nav-link ${isActive("/admin/library") || isActive("/admin/hidden") ? "is-active" : ""}`}
               >
                 {t("nav.manage")}
               </Link>

@@ -1,4 +1,4 @@
-.library-admin {
+.container.library-admin {
   padding-top: 24px;
   padding-bottom: 48px;
 }
@@ -321,4 +321,20 @@
   margin-left: auto;
   padding: 4px 10px;
   font-size: 13px;
+}
+
+.library-admin__search {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 420px;
+  padding: 10px 14px;
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.18));
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.library-admin__more {
+  margin-top: 16px;
 }
