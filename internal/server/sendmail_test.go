@@ -1,10 +1,14 @@
 package server
 
 import (
+	"archive/zip"
 	"bufio"
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"net"
 	"net/http"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -70,59 +74,107 @@ func fakeSMTP(t *testing.T) (host string, port int, got chan string) {
 }
 
 func TestSendBookByEmail(t *testing.T) {
-	ts, client, _ := newManageServer(t)
-
-	resp := uploadFiles(t, client, ts.URL+"/admin/books/upload", map[string][]byte{
-		"voyna.fb2": []byte(opdsFB2),
-	}, nil)
-	var up map[string][]uploadResult
-	json.NewDecoder(resp.Body).Decode(&up)
-	resp.Body.Close()
-	bookID := up["results"][0].BookID
-
-	send := func() int {
-		r, err := client.Post(ts.URL+"/api/v1/books/"+itoa64(bookID)+"/send", "application/json", nil)
-		if err != nil {
-			t.Fatalf("send request: %v", err)
-		}
-		defer r.Body.Close()
-		return r.StatusCode
-	}
-
-	// No SMTP configured -> 503
-	if code := send(); code != http.StatusServiceUnavailable {
-		t.Fatalf("send without smtp -> %d", code)
-	}
-
-	// Configure SMTP at the fake server + enable
-	host, port, got := fakeSMTP(t)
-	postJSON(t, client, ts.URL+"/admin/settings", map[string]any{
-		"smtp": map[string]any{
-			"enabled": true, "host": host, "port": port,
-			"from": "lib@polka.test", "security": "none",
-		},
-	}).Body.Close()
-
-	// No reader email yet -> 400
-	if code := send(); code != http.StatusBadRequest {
-		t.Fatalf("send without reader email -> %d", code)
-	}
-
-	// Set reader email
-	postJSON(t, client, ts.URL+"/api/v1/me/reader-email", map[string]any{"email": "me@kindle.com"}).Body.Close()
-
-	if code := send(); code != http.StatusOK {
-		t.Fatalf("send -> %d, want 200", code)
-	}
-	select {
-	case msg := <-got:
-		for _, want := range []string{"To: me@kindle.com", "multipart/mixed", "base64"} {
-			if !strings.Contains(msg, want) {
-				t.Errorf("sent message missing %q", want)
+	for _, mode := range []string{"default", "original", "epub"} {
+		t.Run(mode, func(t *testing.T) {
+			if mode == "default" {
+				if _, err := exec.LookPath("pandoc"); err != nil {
+					t.Skip("requires pandoc")
+				}
 			}
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("fake smtp received nothing")
+			ts, client, _ := newManageServer(t)
+			filename := "voyna.fb2"
+			source := []byte(opdsFB2)
+			if mode == "epub" {
+				filename = "native.epub"
+				source = metaEPUB(t, "Native", "Author Name")
+			}
+
+			resp := uploadFiles(t, client, ts.URL+"/admin/books/upload", map[string][]byte{
+				filename: source,
+			}, nil)
+			var up map[string][]uploadResult
+			json.NewDecoder(resp.Body).Decode(&up)
+			resp.Body.Close()
+			bookID := up["results"][0].BookID
+
+			send := func() int {
+				r, err := client.Post(ts.URL+"/api/v1/books/"+itoa64(bookID)+"/send", "application/json", nil)
+				if err != nil {
+					t.Fatalf("send request: %v", err)
+				}
+				defer r.Body.Close()
+				return r.StatusCode
+			}
+
+			// No SMTP configured -> 503
+			if code := send(); code != http.StatusServiceUnavailable {
+				t.Fatalf("send without smtp -> %d", code)
+			}
+
+			// Configure SMTP at the fake server + enable
+			host, port, got := fakeSMTP(t)
+			postJSON(t, client, ts.URL+"/admin/settings", map[string]any{
+				"smtp": map[string]any{
+					"enabled": true, "host": host, "port": port,
+					"from": "lib@polka.test", "security": "none",
+				},
+			}).Body.Close()
+
+			// No reader email yet -> 400
+			if code := send(); code != http.StatusBadRequest {
+				t.Fatalf("send without reader email -> %d", code)
+			}
+
+			// Set reader email
+			postJSON(t, client, ts.URL+"/api/v1/me/reader-email", map[string]any{"email": "me@kindle.com"}).Body.Close()
+
+			url := ts.URL + "/api/v1/me/reader-email"
+			bad := postJSON(t, client, url, map[string]string{"format": "bad"})
+			bad.Body.Close()
+			if bad.StatusCode != 400 {
+				t.Fatal("invalid format accepted")
+			}
+			if mode == "original" {
+				postJSON(t, client, url, map[string]string{"format": mode}).Body.Close()
+			}
+			if code := send(); code != http.StatusOK {
+				t.Fatalf("send -> %d, want 200", code)
+			}
+			select {
+			case msg := <-got:
+				ext := ".epub"
+				if mode == "original" {
+					ext = ".fb2"
+				} else if !strings.Contains(msg, "application/epub+zip") {
+					t.Fatal("missing EPUB MIME type")
+				}
+				_, body, ok := strings.Cut(msg, "Content-Disposition: attachment; filename=")
+				name, payload, _ := strings.Cut(body, "\r\n\r\n")
+				if !ok || !strings.HasSuffix(name, ext+`"`) {
+					t.Fatalf("incorrect filename %q", name)
+				}
+				encoded, _, _ := strings.Cut(payload, "\r\n--")
+				raw, err := base64.StdEncoding.DecodeString(encoded)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if mode == "default" {
+					z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+					if err != nil || len(z.File) == 0 || z.File[0].Name != "mimetype" {
+						t.Fatal("not EPUB")
+					}
+				} else if !bytes.Equal(raw, source) {
+					t.Fatal("original changed")
+				}
+				for _, want := range []string{"To: me@kindle.com", "multipart/mixed", "base64"} {
+					if !strings.Contains(msg, want) {
+						t.Errorf("sent message missing %q", want)
+					}
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("fake smtp received nothing")
+			}
+		})
 	}
 }
 

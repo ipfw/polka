@@ -40,10 +40,18 @@ func (s *Server) handleBookEpub(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if path := s.ensureEpub(w, r, f); path != "" {
+		serveEpub(w, r, path, f)
+	}
+}
+
+// ensureEpub shares the on-demand cache with mail delivery. An empty
+// path means an error response has already been written.
+func (s *Server) ensureEpub(w http.ResponseWriter, r *http.Request, f *store.BookFile) string {
 	if _, err := exec.LookPath("pandoc"); err != nil {
 		s.log.Error("epub conversion", "book", f.ID, "error", "pandoc not found")
 		http.Error(w, "pandoc is not installed", http.StatusInternalServerError)
-		return
+		return ""
 	}
 
 	// Keep generated formats versioned so a preprocessing fix never serves an
@@ -51,34 +59,33 @@ func (s *Server) handleBookEpub(w http.ResponseWriter, r *http.Request) {
 	cacheDir := filepath.Join(s.cfg.DataDir, "epub-cache", "v2")
 	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
 		s.apiError(w, err)
-		return
+		return ""
 	}
 	cachePath := filepath.Join(cacheDir, strconv.FormatInt(f.ID, 10)+".epub")
 	if validRegularFile(cachePath) {
-		serveEpub(w, r, cachePath, f)
-		return
+		return cachePath
 	}
 
 	rc, _, err := s.lib.Open(f.Folder, f.File, f.Ext)
 	if err != nil {
 		s.apiError(w, err)
-		return
+		return ""
 	}
 	data, readErr := io.ReadAll(rc)
 	closeErr := rc.Close()
 	if readErr != nil {
 		s.apiError(w, readErr)
-		return
+		return ""
 	}
 	if closeErr != nil {
 		s.apiError(w, closeErr)
-		return
+		return ""
 	}
 
 	tmpDir, err := os.MkdirTemp(cacheDir, ".convert-*")
 	if err != nil {
 		s.apiError(w, err)
-		return
+		return ""
 	}
 	defer os.RemoveAll(tmpDir)
 
@@ -86,7 +93,7 @@ func (s *Server) handleBookEpub(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.log.Warn("epub preprocess", "book", f.ID, "error", err)
 		http.Error(w, "invalid FB2", http.StatusUnprocessableEntity)
-		return
+		return ""
 	}
 	tmpEpub := filepath.Join(tmpDir, "book.epub")
 	cmd := exec.CommandContext(r.Context(), "pandoc", inputPath, "--from=fb2", "--to=epub3", "-o", tmpEpub)
@@ -95,18 +102,18 @@ func (s *Server) handleBookEpub(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.log.Error("epub conversion", "book", f.ID, "error", err, "output", strings.TrimSpace(string(output)))
 		http.Error(w, "epub conversion failed", http.StatusInternalServerError)
-		return
+		return ""
 	}
 	if !validRegularFile(tmpEpub) {
 		http.Error(w, "epub conversion produced no output", http.StatusInternalServerError)
-		return
+		return ""
 	}
 	if err := os.Rename(tmpEpub, cachePath); err != nil {
 		s.apiError(w, err)
-		return
+		return ""
 	}
 	s.log.Info("epub created", "book", f.ID, "path", cachePath)
-	serveEpub(w, r, cachePath, f)
+	return cachePath
 }
 
 func validRegularFile(path string) bool {

@@ -59,6 +59,7 @@
   margin-bottom: 10px;
 }
 
+.kosync__row select,
 .kosync__row input {
   flex: 1 1 210px;
   min-width: 0;
@@ -99,3 +100,6 @@
   color: var(--danger, #c62828);
   font-size: 14px;
 }
+
+.kosync__row select { flex: 1 1 160px; max-width: 100%; }
+.kosync__row label { font-size: 14px; font-weight: 600; }

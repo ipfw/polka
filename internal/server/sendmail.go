@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 
@@ -44,6 +45,13 @@ func (s *Server) readerEmail(r *http.Request, userID int64) string {
 	return s.users.GetSetting(r.Context(), fmt.Sprintf("reader_email:%d", userID), "")
 }
 
+func (s *Server) readerFormat(r *http.Request, userID int64) string {
+	if s.users.GetSetting(r.Context(), fmt.Sprintf("reader_format:%d", userID), "epub") == "original" {
+		return "original"
+	}
+	return "epub"
+}
+
 // GET/POST /api/v1/me/reader-email — the current user's reader address.
 func (s *Server) handleReaderEmail(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
@@ -53,25 +61,39 @@ func (s *Server) handleReaderEmail(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPost {
 		var req struct {
-			Email string `json:"email"`
+			Email  *string `json:"email"`
+			Format *string `json:"format"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
 			http.Error(w, "invalid body", http.StatusBadRequest)
 			return
 		}
-		email := strings.TrimSpace(req.Email)
-		if email != "" && !strings.Contains(email, "@") {
-			http.Error(w, "invalid email", http.StatusBadRequest)
+		if req.Format != nil && *req.Format != "epub" && *req.Format != "original" {
+			http.Error(w, "invalid format", http.StatusBadRequest)
 			return
 		}
-		if err := s.users.SetSetting(r.Context(), fmt.Sprintf("reader_email:%d", u.ID), email); err != nil {
-			s.apiError(w, err)
-			return
+		if req.Email != nil {
+			email := strings.TrimSpace(*req.Email)
+			if email != "" && (!strings.Contains(email, "@") || strings.ContainsAny(email, "\r\n")) {
+				http.Error(w, "invalid email", http.StatusBadRequest)
+				return
+			}
+			if err := s.users.SetSetting(r.Context(), fmt.Sprintf("reader_email:%d", u.ID), email); err != nil {
+				s.apiError(w, err)
+				return
+			}
+		}
+		if req.Format != nil {
+			if err := s.users.SetSetting(r.Context(), fmt.Sprintf("reader_format:%d", u.ID), *req.Format); err != nil {
+				s.apiError(w, err)
+				return
+			}
 		}
 	}
 	writeJSON(w, map[string]any{
 		"email":     s.readerEmail(r, u.ID),
 		"smtpReady": s.smtpEnabled(r),
+		"format":    s.readerFormat(r, u.ID),
 	})
 }
 
@@ -101,7 +123,23 @@ func (s *Server) handleSendBook(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, err)
 		return
 	}
-	rc, size, err := s.lib.Open(f.Folder, f.File, f.Ext)
+	ext := strings.ToLower(f.Ext)
+	var rc io.ReadCloser
+	var size int64
+	if s.readerFormat(r, u.ID) == "epub" && ext != "epub" {
+		if ext != "fb2" {
+			http.Error(w, "choose original format", http.StatusUnsupportedMediaType)
+			return
+		}
+		path := s.ensureEpub(w, r, f)
+		if path == "" {
+			return
+		}
+		rc, err = os.Open(path)
+		ext = "epub"
+	} else {
+		rc, size, err = s.lib.Open(f.Folder, f.File, f.Ext)
+	}
 	if err != nil {
 		s.apiError(w, err)
 		return
@@ -111,18 +149,22 @@ func (s *Server) handleSendBook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "book is too large to e-mail", http.StatusRequestEntityTooLarge)
 		return
 	}
-	data, err := io.ReadAll(io.LimitReader(rc, maxSendBytes))
+	data, err := io.ReadAll(io.LimitReader(rc, maxSendBytes+1))
 	if err != nil {
 		s.apiError(w, err)
 		return
 	}
 
+	if len(data) > maxSendBytes {
+		http.Error(w, "book is too large to e-mail", http.StatusRequestEntityTooLarge)
+		return
+	}
 	d, _ := s.st.BookDetails(r.Context(), bookID)
 	title := f.File
 	if d != nil && d.Title != "" {
 		title = d.Title
 	}
-	name := bookFileName(partsFromBookFile(f), f.Ext)
+	name := bookFileName(partsFromBookFile(f), ext)
 	cfg := s.smtpConfig(r)
 	if err := cfg.Send(to, title, "Polka — "+title, name, data); err != nil {
 		s.log.Warn("send book", "book", bookID, "error", err)

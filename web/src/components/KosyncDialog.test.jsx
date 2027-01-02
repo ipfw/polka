@@ -40,3 +40,24 @@ describe("KosyncDialog", () => {
     expect(setKosyncPassword).toHaveBeenCalledWith("");
   });
 });
+
+vi.mock("../api/send", () => ({
+  fetchReaderEmail: vi.fn(async () => ({ smtpReady: true, format: "epub" })),
+  setReaderFormat: vi.fn(),
+}));
+import { setReaderFormat } from "../api/send";
+
+it("defaults to EPUB and keeps the saved preference if an update fails", async () => {
+  fetchKosync.mockResolvedValue({ enabled: false });
+  render(<KosyncDialog onClose={() => {}} />);
+  const select = await screen.findByLabelText(t("mail.format"));
+  expect(select.value).toBe("epub");
+  setReaderFormat.mockResolvedValueOnce({ format: "original" });
+  fireEvent.change(select, { target: { value: "original" } });
+  await screen.findByText(t("mail.saved"));
+  expect(setReaderFormat).toHaveBeenCalledWith("original");
+  setReaderFormat.mockRejectedValueOnce(new Error());
+  fireEvent.change(select, { target: { value: "epub" } });
+  await screen.findByText(t("mail.error"));
+  expect(select.value).toBe("original");
+});

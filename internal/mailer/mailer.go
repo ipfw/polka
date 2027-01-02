@@ -136,7 +136,11 @@ func (c Config) build(to, subject, body, attachName string, attach []byte) []byt
 	b.WriteString(body + "\r\n\r\n")
 
 	fmt.Fprintf(&b, "--%s\r\n", boundary)
-	fmt.Fprintf(&b, "Content-Type: application/octet-stream; name=%q\r\n", attachName)
+	mediaType := "application/octet-stream"
+	if strings.HasSuffix(strings.ToLower(attachName), ".epub") {
+		mediaType = "application/epub+zip"
+	}
+	fmt.Fprintf(&b, "Content-Type: %s; name=%q\r\n", mediaType, attachName)
 	b.WriteString("Content-Transfer-Encoding: base64\r\n")
 	fmt.Fprintf(&b, "Content-Disposition: attachment; filename=%q\r\n\r\n", attachName)
 	enc64 := base64.StdEncoding.EncodeToString(attach)

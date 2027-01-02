@@ -1,3 +1,4 @@
+import { fetchReaderEmail, setReaderFormat } from "../api/send";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
 import { useEffect, useState } from "react";
@@ -11,9 +12,29 @@ const KosyncDialog = ({ onClose }) => {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState(null);
+  const [format, setFormat] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  const changeFormat = async (event) => {
+    const next = event.target.value;
+    setSaving(true);
+    setNotice("");
+    try {
+      const res = await setReaderFormat(next);
+      setFormat(res.format);
+      setNotice("mail.saved");
+    } catch {
+      setNotice("mail.error");
+    } finally {
+      setSaving(false);
+    }
+  };
   const serverUrl = window.location.origin + "/";
 
   useEffect(() => {
+    fetchReaderEmail()
+      .then((res) => { if (res.smtpReady) setFormat(res.format || "epub"); })
+      .catch(() => setNotice("mail.error"));
     fetchKosync()
       .then((res) => {
         setEnabled(Boolean(res.enabled));
@@ -49,6 +70,16 @@ const KosyncDialog = ({ onClose }) => {
   return createPortal(
     <div className="kosync__overlay" onClick={onClose} role="presentation">
       <div className="kosync__card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t("kosync.title")}>
+        {format && (
+          <div className="kosync__row">
+            <label htmlFor="reader-format">{t("mail.format")}</label>
+            <select id="reader-format" value={format} onChange={changeFormat} disabled={saving}>
+              <option value="epub">EPUB</option>
+              <option value="original">{t("mail.original")}</option>
+            </select>
+          </div>
+        )}
+        {notice && <p role="status" className={notice === "mail.error" ? "kosync__error" : "kosync__ok"}>{t(notice)}</p>}
         <h2>{t("kosync.title")}</h2>
         <p className="kosync__hint">{t("kosync.hint")}</p>
         <ol className="kosync__steps">

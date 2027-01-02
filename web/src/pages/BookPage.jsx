@@ -139,9 +139,9 @@ const BookPage = ({ user, sync }) => {
           setSendState("sent");
           setTimeout(() => setSendState("idle"), 2500);
         })
-        .catch(() => {
+        .catch((err) => {
           setSendState("idle");
-          alert(t("book.send.fail"));
+          alert(t(err.status === 415 ? "mail.unsupported" : "book.send.fail"));
         });
     if (email !== readerEmail) {
       setReaderEmail(email)
