@@ -166,6 +166,18 @@ func TestSendBookByEmail(t *testing.T) {
 				} else if !bytes.Equal(raw, source) {
 					t.Fatal("original changed")
 				}
+				// Push a position using only the file recovered from the SMTP message.
+				password := "test-device-password"
+				postJSON(t, client, ts.URL+"/api/v1/me/kosync", map[string]string{"password": password}).Body.Close()
+				doc := referenceDigest(raw)
+				if code, _ := kosyncDo(t, ts.URL, "PUT", "/syncs/progress", "admin", md5hex(password),
+					`{"document":"`+doc+`","progress":"/body/p[3]","percentage":0.37,"device":"Kobo"}`); code != http.StatusOK {
+					t.Fatalf("sync returned %d", code)
+				}
+				prog := getJSONWith(t, client, ts.URL+"/api/v1/read/"+itoa64(bookID)+"/progress")
+				if prog["progress"] != 0.37 {
+					t.Fatalf("wrong progress for mailed attachment: %v", prog)
+				}
 				for _, want := range []string{"To: me@kindle.com", "multipart/mixed", "base64"} {
 					if !strings.Contains(msg, want) {
 						t.Errorf("sent message missing %q", want)

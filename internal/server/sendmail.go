@@ -171,6 +171,10 @@ func (s *Server) handleSendBook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not send the book", http.StatusBadGateway)
 		return
 	}
+	// KOReader identifies the decoded attachment, not the source FB2 or MIME body.
+	var tee digestTee
+	n, _ := tee.Write(data)
+	s.recordDigest(&tee, bookID, int64(len(data)), int64(n))
 	s.log.Info("book sent", "book", bookID, "to", to)
 	writeJSON(w, map[string]any{"sent": true})
 }
